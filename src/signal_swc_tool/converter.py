@@ -56,6 +56,29 @@ def dbc_byte_order(signal):
         return abst.ByteOrder.MostSignificantByteLast
     return abst.ByteOrder.MostSignificantByteFirst
 
+def signal_occupied_bits(start, length, byte_order):
+    """Occupied PDU bit positions as linear indices (byte * 8 + bit, LSB = 0).
+
+    Little-endian ('@1', MOST-SIGNIFICANT-BYTE-LAST): the start bit is the
+    LSB and the positions ascend.  Big-endian ('@0', Motorola,
+    MOST-SIGNIFICANT-BYTE-FIRST): the start bit is the MSB and the positions
+    descend within each byte, continuing at bit 7 of the following byte
+    (the 'sawtooth').  The DBC start bit and the AUTOSAR START-POSITION use
+    the same convention for both byte orders, so DBC start bits are emitted
+    unchanged.
+    """
+    if byte_order == abst.ByteOrder.MostSignificantByteLast:
+        return frozenset(range(start, start + length))
+    bits = []
+    byte_index, bit_index = divmod(start, 8)
+    for _ in range(length):
+        bits.append(byte_index * 8 + bit_index)
+        bit_index -= 1
+        if bit_index < 0:
+            bit_index = 7
+            byte_index += 1
+    return frozenset(bits)
+
 def _location(path, *needles):
     if not path:
         return "", None, None
@@ -566,7 +589,7 @@ class Dbc2Arxml:
 
     def _create_ecus(self):
         ecu_pkg = self.am.get_or_create_package(self.package_root + "/ECUs")
-        for node in self.db.nodes:
+        for node in self.db.nodes or []:
             name = safe_name(node.name)
             ecu = self.system.create_ecu_instance(name, ecu_pkg)
             self.ecus[name] = ecu
@@ -766,6 +789,7 @@ class Dbc2Arxml:
                         "cannot set cycle time", exc,
                     )
 
+            used_bits = {}
             for sig in msg.signals:
                 sn = safe_name(sig.name)
                 communication_name = (
@@ -791,13 +815,53 @@ class Dbc2Arxml:
                         "ARXML008", "I-Signal '%s/%s'" % (mn, sn),
                         "cannot create I-Signal", exc,
                     )
-                try:
-                    ipdu.map_signal(isig, sig.start, dbc_byte_order(sig))
-                except Exception as exc:
+                byte_order = dbc_byte_order(sig)
+                occupied = signal_occupied_bits(sig.start, sig.length, byte_order)
+                if occupied and max(occupied) >= msg.length * 8:
                     self._fail(
                         "ARXML009", "I-Signal mapping '%s/%s'" % (mn, sn),
-                        "cannot map signal to I-PDU", exc,
+                        "cannot map signal to I-PDU",
+                        ValueError(
+                            "signal placement exceeds the %d-bit PDU"
+                            % (msg.length * 8)
+                        ),
                     )
+                overlapping = sorted(
+                    {used_bits[bit] for bit in occupied if bit in used_bits}
+                )
+                if overlapping:
+                    self._fail(
+                        "ARXML009", "I-Signal mapping '%s/%s'" % (mn, sn),
+                        "cannot map signal to I-PDU",
+                        ValueError(
+                            "signal placement overlaps '%s'"
+                            % "', '".join(overlapping)
+                        ),
+                    )
+                for bit in occupied:
+                    used_bits[bit] = sig.name
+                try:
+                    ipdu.map_signal(isig, sig.start, byte_order)
+                except Exception as exc:
+                    if "overlapping position" not in str(exc):
+                        self._fail(
+                            "ARXML009", "I-Signal mapping '%s/%s'" % (mn, sn),
+                            "cannot map signal to I-PDU", exc,
+                        )
+                    # The placement was proven disjoint above, so this is a
+                    # false positive of autosar-data-abstraction 0.11.1
+                    # (SignalMappingValidator over-marks big-endian signals:
+                    # first-byte mask `bit_offset - first_byte_bits` misses a
+                    # `+ 1` and the trailing-byte mask covers `8 - end_bits`
+                    # instead of `end_bits` bits).  Create the identical
+                    # mapping through the raw element API instead.
+                    try:
+                        self._map_signal_element(ipdu, isig, sig.start, byte_order)
+                    except Exception as raw_exc:
+                        self._fail(
+                            "ARXML009", "I-Signal mapping '%s/%s'" % (mn, sn),
+                            "cannot map signal to I-PDU", raw_exc,
+                        )
 
             try:
                 frame = self.system.create_can_frame("%s_Frame" % mn, frame_pkg, msg.length)
@@ -835,6 +899,36 @@ class Dbc2Arxml:
                     "ARXML012", "CAN frame '%s'" % mn,
                     "cannot create frame", exc,
                 )
+
+    @staticmethod
+    def _map_signal_element(ipdu, isig, start_position, byte_order):
+        """Create an I-SIGNAL-TO-I-PDU-MAPPING through the raw element API.
+
+        Replicates ISignalIPdu.map_signal() exactly (same elements, same
+        order, verified byte-identical output); used only after the placement
+        has been proven disjoint with signal_occupied_bits(), when the
+        upstream validator falsely rejects a valid big-endian layout.
+        """
+        mappings = ipdu.element.get_or_create_sub_element(
+            "I-SIGNAL-TO-PDU-MAPPINGS"
+        )
+        mapping = mappings.create_named_sub_element(
+            "I-SIGNAL-TO-I-PDU-MAPPING", isig.name
+        )
+        mapping.create_sub_element("I-SIGNAL-REF").reference_target = (
+            isig.element
+        )
+        mapping.create_sub_element("PACKING-BYTE-ORDER").character_data = (
+            "MOST-SIGNIFICANT-BYTE-LAST"
+            if byte_order == abst.ByteOrder.MostSignificantByteLast
+            else "MOST-SIGNIFICANT-BYTE-FIRST"
+        )
+        mapping.create_sub_element("START-POSITION").character_data = (
+            start_position
+        )
+        mapping.create_sub_element("TRANSFER-PROPERTY").character_data = (
+            "PENDING"
+        )
 
     # -- E2E Protection Set (AUTOSAR Approach A) -----------------------------
 
@@ -1086,7 +1180,7 @@ class Dbc2Arxml:
 
         print("")
         print("  ECU signal routing:")
-        for node in self.db.nodes:
+        for node in self.db.nodes or []:
             tx = sum(1 for m in self.db.messages if hasattr(m, "senders") and node.name in m.senders)
             rx = sum(1 for m in self.db.messages for s in m.signals if node.name in (s.receivers or []))
             print("    %s: TX=%d msgs, RX=%d signals" % (node.name, tx, rx))

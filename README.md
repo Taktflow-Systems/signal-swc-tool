@@ -75,6 +75,33 @@ Successful output contains:
 
 ## Commands
 
+### Inspect a DBC
+
+```bash
+signal-swc inspect --dbc FILE [--output FILE]
+```
+
+Emits a deterministic JSON report of nodes, messages, signals, routing,
+non-blocking notes, and the exact conversion blockers the strict pipeline
+would reject (`DBC002`, `DBC003`, `DBC007`, `SWCMAP009`). Blockers are data;
+the command exits non-zero only when the DBC cannot be loaded.
+
+### Scaffold a starting model and mapping
+
+```bash
+signal-swc scaffold --dbc FILE --model-output FILE --mapping-output FILE
+```
+
+Generates a reviewable SWC-model JSON and mapping YAML derived from exact
+DBC sender/receiver routing: one ECU per node, one SWC with init and
+periodic runnables per ECU, provided and required ports per routed signal.
+Identities that cannot receive ports (duplicate signal names sharing one
+generated interface, mixed-direction routing) become explicit
+`unmapped_signals` entries. Safety-sensitive unmapped entries are emitted
+without a fabricated `safety_approval_ref`; validation fails closed until a
+reviewable reference is supplied. Existing output files are never
+overwritten.
+
 ### Validate the explicit mapping
 
 ```bash
@@ -124,6 +151,25 @@ and optional golden/profile checks.
 signal-swc validate-arxml --arxml FILE
 ```
 
+## Working with an unknown DBC
+
+```bash
+signal-swc inspect --dbc unknown.dbc
+signal-swc scaffold --dbc unknown.dbc \
+  --model-output swc_model.json --mapping-output mapping.yaml
+# review and edit swc_model.json and mapping.yaml
+signal-swc validate --dbc unknown.dbc --model swc_model.json --mapping mapping.yaml
+signal-swc run --dbc unknown.dbc --model swc_model.json --mapping mapping.yaml \
+  --output-dir output
+```
+
+`inspect` shows what is inside the DBC and which exact conditions block
+conversion. `scaffold` writes a starting point that the user must review;
+it is derived only from exact DBC routing and never invents ownership
+beyond that. Validation and conversion remain fail-closed: multiplexing,
+name collisions, and missing safety approvals are rejected exactly as
+before.
+
 ## Input contracts
 
 - **DBC:** messages, signals, senders, receivers, bit layout, and optional
@@ -148,7 +194,9 @@ Diagnostics are stable, object-addressed, and path-scrubbed.
 
 ## Limitations
 
-- The tool does not design an SWC architecture or invent ownership decisions.
+- The tool never infers ownership at conversion time. `scaffold` output is a
+  reviewable starting point derived from exact DBC routing, not an approved
+  architecture.
 - It does not extract the SWC-model JSON from source code.
 - It does not generate firmware C configuration.
 - Multiplexed DBC messages are rejected because multiplexing is not represented

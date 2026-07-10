@@ -634,7 +634,7 @@ def _dbc_inventory(
 ]:
     ecu_names = {
         (node.name if hasattr(node, "name") else str(node)).lower()
-        for node in database.nodes
+        for node in getattr(database, "nodes", None) or []
     }
     messages: dict[str, dict[str, Any]] = {}
     routes: dict[str, dict[str, set[SignalIdentity]]] = defaultdict(

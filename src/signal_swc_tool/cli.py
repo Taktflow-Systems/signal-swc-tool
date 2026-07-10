@@ -21,6 +21,12 @@ from .mapping import (
     load_swc_mapping,
     validate_swc_mapping,
 )
+from .navigation import (
+    NavigationError,
+    build_dbc_inspection,
+    build_scaffold,
+    render_mapping_yaml,
+)
 from .report import (
     InventoryError,
     _write_atomic,
@@ -196,6 +202,23 @@ def _parser() -> argparse.ArgumentParser:
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
+    inspect = commands.add_parser(
+        "inspect", help="report DBC contents, routing, and conversion blockers"
+    )
+    inspect.add_argument("--dbc", required=True, help="input DBC file")
+    inspect.add_argument("--output", help="optional JSON output path")
+
+    scaffold = commands.add_parser(
+        "scaffold", help="generate a reviewable SWC model and mapping from a DBC"
+    )
+    scaffold.add_argument("--dbc", required=True, help="input DBC file")
+    scaffold.add_argument(
+        "--model-output", required=True, help="SWC-model JSON output path"
+    )
+    scaffold.add_argument(
+        "--mapping-output", required=True, help="mapping YAML output path"
+    )
+
     validate = commands.add_parser(
         "validate", help="validate mapping schema, identities, routing, and coverage"
     )
@@ -243,8 +266,56 @@ def _paths(args: argparse.Namespace) -> tuple[Path, Path, Path]:
     )
 
 
+def _scaffold_command(args: argparse.Namespace) -> int:
+    dbc_path = _input_file(args.dbc, "DBC input")
+    model_output = Path(args.model_output)
+    mapping_output = Path(args.mapping_output)
+    for label, path in (
+        ("scaffold model output", model_output),
+        ("scaffold mapping output", mapping_output),
+    ):
+        if path.exists():
+            raise CliError(f"{label} already exists: {path.name}")
+    model, mapping, summary = build_scaffold(dbc_path)
+    _write_atomic(model_output, _render_json(model))
+    _write_atomic(mapping_output, render_mapping_yaml(mapping))
+    blockers = str(summary["blockers"])
+    if summary["blocker_codes"]:
+        blockers += " (%s)" % ", ".join(summary["blocker_codes"])
+    print(
+        "Scaffold written: "
+        f"ecus={summary['ecus']}, "
+        f"swcs={summary['swcs']}, "
+        f"ports_provided={summary['ports_provided']}, "
+        f"ports_required={summary['ports_required']}, "
+        f"unmapped_signals={summary['unmapped_signals']}, "
+        f"safety_approvals_needed={summary['safety_approvals_needed']}, "
+        f"conversion_blockers={blockers}."
+    )
+    if summary["safety_approvals_needed"]:
+        print(
+            f"{summary['safety_approvals_needed']} unmapped entries need a "
+            "reviewable safety_approval_ref before validation passes."
+        )
+    print(
+        "Edit the mapping, then run: signal-swc validate "
+        f"--dbc {portable_path(dbc_path)} "
+        f"--model {portable_path(model_output)} "
+        f"--mapping {portable_path(mapping_output)}"
+    )
+    return 0
+
+
 def _run_command(args: argparse.Namespace) -> int:
     profile = load_profile(getattr(args, "profile", None))
+    if args.command == "inspect":
+        dbc_path = _input_file(args.dbc, "DBC input")
+        _publish_or_print(_render_json(build_dbc_inspection(dbc_path)), args.output)
+        return 0
+
+    if args.command == "scaffold":
+        return _scaffold_command(args)
+
     if args.command == "validate":
         dbc_path, model_path, mapping_path = _paths(args)
         mapping = _validated_mapping(dbc_path, model_path, mapping_path, profile)
@@ -341,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         return _run_command(args)
     except (
         CliError,
+        NavigationError,
         ProfileError,
         InventoryError,
         SwcMappingError,
