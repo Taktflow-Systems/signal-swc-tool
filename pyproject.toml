@@ -21,7 +21,7 @@ classifiers = [
 ]
 dependencies = [
   "autosar-data==0.16.0",
-  "cantools>=39.0,<41",
+  "cantools>=39.0,<43",
   "PyYAML>=6.0,<7",
 ]
 
