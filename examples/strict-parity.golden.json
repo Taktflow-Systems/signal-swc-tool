@@ -1,0 +1,48 @@
+{
+  "schema": "signal-swc-strict-parity-v1",
+  "mode": "strict",
+  "inputs": {
+    "dbc": "demo.dbc",
+    "swc_model": "swc_model.json",
+    "swc_mapping": "mapping.yaml",
+    "arxml": "DemoSystem.arxml"
+  },
+  "summary": {
+    "ecus": 2,
+    "swcs": 2,
+    "ports": 4,
+    "interfaces": 2,
+    "runnables": 4,
+    "events": 4,
+    "mapped_signal_identities": 4,
+    "unmapped_signals": 0,
+    "unmapped_runnables": 0,
+    "differences": 0
+  },
+  "coverage": [
+    {
+      "ecu": "ecu_alpha",
+      "swcs": 1,
+      "port_bindings": 2,
+      "mapped_provided_signals": 1,
+      "mapped_required_signals": 1,
+      "unmapped_provided_signals": 0,
+      "unmapped_required_signals": 0,
+      "mapped_runnables": 2,
+      "unmapped_runnables": 0
+    },
+    {
+      "ecu": "ecu_beta",
+      "swcs": 1,
+      "port_bindings": 2,
+      "mapped_provided_signals": 1,
+      "mapped_required_signals": 1,
+      "unmapped_provided_signals": 0,
+      "unmapped_required_signals": 0,
+      "mapped_runnables": 2,
+      "unmapped_runnables": 0
+    }
+  ],
+  "unmapped_signals": [],
+  "differences": []
+}

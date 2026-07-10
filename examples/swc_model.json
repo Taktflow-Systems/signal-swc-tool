@@ -1,0 +1,26 @@
+{
+  "ecus": {
+    "ecu_alpha": {
+      "swcs": [
+        {
+          "name": "Swc_Sensor",
+          "functions": [
+            "Sensor_Init",
+            "Sensor_Main"
+          ]
+        }
+      ]
+    },
+    "ecu_beta": {
+      "swcs": [
+        {
+          "name": "Swc_Controller",
+          "functions": [
+            "Controller_Init",
+            "Controller_Main"
+          ]
+        }
+      ]
+    }
+  }
+}

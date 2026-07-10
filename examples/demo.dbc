@@ -1,0 +1,13 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: ECU_ALPHA ECU_BETA
+
+BO_ 100 Sensor_Data: 8 ECU_ALPHA
+ SG_ Measurement : 0|16@1+ (0.1,0) [0|1000] "unit" ECU_BETA
+
+BO_ 101 Actuator_Command: 8 ECU_BETA
+ SG_ Setpoint : 0|16@1+ (0.1,0) [0|1000] "unit" ECU_ALPHA

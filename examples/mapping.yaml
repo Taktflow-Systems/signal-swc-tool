@@ -1,0 +1,50 @@
+swc_signal_mapping:
+  schema_version: 1
+  policy:
+    unmapped_signal: error
+    unmapped_runnable: error
+  ecus:
+    ecu_alpha:
+      swcs:
+        Swc_Sensor:
+          arxml_short_name: AlphaSensor
+          runnables:
+            - function: Sensor_Init
+              trigger: init
+            - function: Sensor_Main
+              trigger: periodic
+              period_ms: 10
+          ports:
+            - name: SensorOutput
+              direction: provided
+              message: Sensor_Data
+              signal: Measurement
+              interface: SRI_Measurement
+              write_owner: true
+            - name: CommandInput
+              direction: required
+              message: Actuator_Command
+              signal: Setpoint
+              interface: SRI_Setpoint
+    ecu_beta:
+      swcs:
+        Swc_Controller:
+          arxml_short_name: BetaController
+          runnables:
+            - function: Controller_Init
+              trigger: init
+            - function: Controller_Main
+              trigger: periodic
+              period_ms: 20
+          ports:
+            - name: SensorInput
+              direction: required
+              message: Sensor_Data
+              signal: Measurement
+              interface: SRI_Measurement
+            - name: CommandOutput
+              direction: provided
+              message: Actuator_Command
+              signal: Setpoint
+              interface: SRI_Setpoint
+              write_owner: true

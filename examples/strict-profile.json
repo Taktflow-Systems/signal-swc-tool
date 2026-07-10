@@ -1,0 +1,15 @@
+{
+  "schema": "signal-swc-profile-v1",
+  "governed_ecus": [
+    "ECU_ALPHA",
+    "ECU_BETA"
+  ],
+  "expected_summary": {
+    "ecus": 2,
+    "swcs": 2,
+    "ports": 4,
+    "mapped_signal_identities": 4,
+    "unmapped_signals": 0,
+    "unmapped_runnables": 0
+  }
+}
