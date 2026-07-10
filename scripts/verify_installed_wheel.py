@@ -36,8 +36,20 @@ def main() -> int:
         venv.EnvBuilder(with_pip=True).create(environment)
         scripts = environment / ("Scripts" if os.name == "nt" else "bin")
         python = scripts / ("python.exe" if os.name == "nt" else "python")
-        cli = scripts / ("signal-swc.exe" if os.name == "nt" else "signal-swc")
         run([str(python), "-m", "pip", "install", str(wheel)], cwd=external)
+        run(
+            [
+                str(python),
+                "-c",
+                (
+                    "from importlib.metadata import entry_points; "
+                    "assert any(e.name == 'signal-swc' for e in "
+                    "entry_points(group='console_scripts'))"
+                ),
+            ],
+            cwd=external,
+        )
+        cli = [str(python), "-m", "signal_swc_tool"]
 
         inputs = [
             "--dbc",
@@ -49,13 +61,13 @@ def main() -> int:
             "--profile",
             str(examples / "strict-profile.json"),
         ]
-        run([str(cli), "validate", *inputs], cwd=external)
+        run([*cli, "validate", *inputs], cwd=external)
 
         converted = external / "converted"
         arxml = converted / "DemoSystem.arxml"
         run(
             [
-                str(cli),
+                *cli,
                 "convert",
                 *inputs,
                 "--system-name",
@@ -67,10 +79,10 @@ def main() -> int:
             ],
             cwd=external,
         )
-        run([str(cli), "validate-arxml", "--arxml", str(arxml)], cwd=external)
+        run([*cli, "validate-arxml", "--arxml", str(arxml)], cwd=external)
         run(
             [
-                str(cli),
+                *cli,
                 "report",
                 *inputs,
                 "--arxml",
@@ -87,7 +99,7 @@ def main() -> int:
         for output in run_outputs:
             run(
                 [
-                    str(cli),
+                    *cli,
                     "run",
                     *inputs,
                     "--system-name",
