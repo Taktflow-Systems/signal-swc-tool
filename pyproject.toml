@@ -20,7 +20,7 @@ classifiers = [
   "Topic :: Software Development :: Code Generators",
 ]
 dependencies = [
-  "autosar-data==0.16.0",
+  "autosar-data==0.17.0",
   "cantools>=39.0,<41",
   "PyYAML>=6.0,<7",
 ]
